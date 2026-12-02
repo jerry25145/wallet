@@ -514,7 +514,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwUf7MAH1NNk-kJqTHLy2Y3qriuHmrHOWBPU_2dRPeqyoCR0ITaxjWcY1bYOuelDJ27LQ/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyCuaK9VKPuOyG5Va0ODPoqNQkRUyjkKR4yrKeIiY9V50aPXtV7QzA3ImyXhR_xF69Cww/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
@@ -976,7 +976,7 @@
       : allItems;
 
     if (items.length === 0) {
-      menu.innerHTML = `<div class="combo-item" style="cursor:default;"><span class="combo-sub">輸入股票代號自動抓中文名稱</span></div>`;
+      menu.innerHTML = `<div class="combo-item" style="cursor:default;"><span class="combo-sub">輸入股票代號自動抓最新中文名稱</span></div>`;
       return;
     }
 
@@ -1039,14 +1039,6 @@
     const nameEl = document.getElementById('stName');
     if (!nameEl || nameEl.dataset.manualEdit === '1') return;
 
-    const invMatched = getStockInventoryList().find(it => it.code.toUpperCase() === cleanCode);
-    if (invMatched && invMatched.name) {
-      stockNameCache[cleanCode] = invMatched.name;
-      if (tickerEl) tickerEl.value = cleanCode;
-      nameEl.value = invMatched.name;
-      return;
-    }
-
     if (stockNameCache[cleanCode]) {
       if (tickerEl) tickerEl.value = cleanCode;
       nameEl.value = stockNameCache[cleanCode];
@@ -1055,7 +1047,7 @@
 
     const seq = ++stockLookupSeq;
     const prevPlaceholder = nameEl.placeholder;
-    nameEl.placeholder = '查詢中文名稱中...';
+    nameEl.placeholder = '查詢最新中文名稱中...';
 
     try {
       const data = await callGasApi('lookupStockName', { ticker: cleanCode });
@@ -1078,8 +1070,6 @@
 
   function onStockTickerInput(val) {
     renderStockDropdown(val);
-    document.getElementById('stockDropdownMenu').classList.add('open');
-
     const clean = extractCleanTicker(val);
     const nameEl = document.getElementById('stName');
     if (stockLookupTimer) clearTimeout(stockLookupTimer);
@@ -1089,10 +1079,8 @@
       return;
     }
 
-    const invMatched = getStockInventoryList().find(it => it.code.toUpperCase() === clean);
-    if (invMatched && invMatched.name && nameEl.dataset.manualEdit !== '1') {
-      stockNameCache[clean] = invMatched.name;
-      nameEl.value = invMatched.name;
+    if (stockNameCache[clean] && nameEl.dataset.manualEdit !== '1') {
+      nameEl.value = stockNameCache[clean];
       return;
     }
 
