@@ -412,13 +412,14 @@
     <div class="form-2col">
       <div class="combo-wrap" id="stockDropdownWrap">
         <input type="text" id="stTicker" class="std-input" style="padding-right:34px;"
-               placeholder="代號（點選全部／自填）" autocomplete="off"
-               onclick="showAllStockDropdown()" onfocus="showAllStockDropdown()" oninput="onStockTickerInput(this.value)">
+               placeholder="股票代號（點選／自填）" autocomplete="off"
+               onclick="showAllStockDropdown()" onfocus="showAllStockDropdown()"
+               oninput="onStockTickerInput(this.value)" onblur="onStockTickerBlur()">
         <button type="button" class="combo-arrow" onclick="toggleStockDropdown(event)" title="顯示全部庫存">▾</button>
         <div class="combo-menu" id="stockDropdownMenu"></div>
       </div>
       <input type="text" id="stName" class="std-input"
-             placeholder="標的名稱（自動抓／可改）" oninput="this.dataset.manualEdit = this.value.trim() ? '1' : ''">
+             placeholder="標的名稱（自動抓中文／可改）" oninput="this.dataset.manualEdit = this.value.trim() ? '1' : ''">
     </div>
 
     <div class="form-2col">
@@ -513,7 +514,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz_q7f6KQpsR-ph5yzUUC4Yfe7YLC56kLT8qOB_G2eDyjTnPjWFo-rzbowtQVRh8TpqBA/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbytngDJ15NslP_uAVyF0uMU-rDID3N0L75Bth6qBK5__2tmv7iJDkVAdk6Es8f7NtuVoQ/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
@@ -975,7 +976,7 @@
       : allItems;
 
     if (items.length === 0) {
-      menu.innerHTML = `<div class="combo-item" style="cursor:default;"><span class="combo-sub">無符合庫存，可直接輸入代號自動抓名稱</span></div>`;
+      menu.innerHTML = `<div class="combo-item" style="cursor:default;"><span class="combo-sub">輸入股票代號自動抓中文名稱</span></div>`;
       return;
     }
 
@@ -1019,42 +1020,51 @@
   function selectStockOption(code, name) {
     const tickerEl = document.getElementById('stTicker');
     const nameEl = document.getElementById('stName');
-    tickerEl.value = `${code} · ${name}`;
-    nameEl.value = name;
+    const cleanCode = extractCleanTicker(code);
+    tickerEl.value = cleanCode;
     nameEl.dataset.manualEdit = '';
-    if (code && name) stockNameCache[code] = name;
+    if (cleanCode && name) {
+      stockNameCache[cleanCode] = name;
+      nameEl.value = name;
+    } else if (cleanCode) {
+      autoFetchStockName(cleanCode);
+    }
     closeStockDropdown();
     document.getElementById('stShares').focus();
   }
 
   async function autoFetchStockName(cleanCode) {
     if (!cleanCode) return;
+    const tickerEl = document.getElementById('stTicker');
     const nameEl = document.getElementById('stName');
     if (!nameEl || nameEl.dataset.manualEdit === '1') return;
 
     const invMatched = getStockInventoryList().find(it => it.code.toUpperCase() === cleanCode);
     if (invMatched && invMatched.name) {
       stockNameCache[cleanCode] = invMatched.name;
+      if (tickerEl) tickerEl.value = cleanCode;
       nameEl.value = invMatched.name;
       return;
     }
 
     if (stockNameCache[cleanCode]) {
+      if (tickerEl) tickerEl.value = cleanCode;
       nameEl.value = stockNameCache[cleanCode];
       return;
     }
 
     const seq = ++stockLookupSeq;
     const prevPlaceholder = nameEl.placeholder;
-    nameEl.placeholder = '查詢股票名稱中...';
+    nameEl.placeholder = '查詢中文名稱中...';
 
     try {
       const data = await callGasApi('lookupStockName', { ticker: cleanCode });
       if (seq !== stockLookupSeq) return;
-      const curClean = extractCleanTicker(document.getElementById('stTicker').value);
+      const curClean = extractCleanTicker(tickerEl ? tickerEl.value : '');
       const foundName = data && data.name ? String(data.name).trim() : '';
       if (foundName && curClean === cleanCode && nameEl.dataset.manualEdit !== '1') {
         stockNameCache[cleanCode] = foundName;
+        if (tickerEl) tickerEl.value = cleanCode;
         nameEl.value = foundName;
       }
     } catch (e) {
@@ -1087,7 +1097,21 @@
     }
 
     if (/^(\d{4,6}[A-Z]?|[A-Z]{1,5})$/i.test(clean)) {
-      stockLookupTimer = setTimeout(() => autoFetchStockName(clean), 350);
+      stockLookupTimer = setTimeout(() => autoFetchStockName(clean), 300);
+    }
+  }
+
+  function onStockTickerBlur() {
+    const tickerEl = document.getElementById('stTicker');
+    const nameEl = document.getElementById('stName');
+    const clean = extractCleanTicker(tickerEl ? tickerEl.value : '');
+    if (!clean) return;
+    if (tickerEl && tickerEl.value.includes('·')) {
+      tickerEl.value = clean;
+    }
+    if (nameEl && nameEl.dataset.manualEdit !== '1' && !nameEl.value.trim()) {
+      if (stockLookupTimer) clearTimeout(stockLookupTimer);
+      autoFetchStockName(clean);
     }
   }
 
@@ -1123,7 +1147,7 @@
     if (isEdit) {
       const cleanCode = extractCleanTicker(editRecord.ticker);
       const stockName = String(editRecord.name || '').trim();
-      document.getElementById('stTicker').value = cleanCode ? `${cleanCode} · ${stockName}` : '';
+      document.getElementById('stTicker').value = cleanCode;
       document.getElementById('stName').value = stockName;
       document.getElementById('stName').dataset.manualEdit = '1';
       document.getElementById('stShares').value = editRecord.shares || '';
@@ -1157,8 +1181,10 @@
   }
 
   async function submitStockTrade() {
-    const ticker = extractCleanTicker(document.getElementById('stTicker').value);
-    let name = document.getElementById('stName').value.trim();
+    const tickerEl = document.getElementById('stTicker');
+    const nameEl = document.getElementById('stName');
+    const ticker = extractCleanTicker(tickerEl.value);
+    let name = nameEl.value.trim();
     const shares = Number(document.getElementById('stShares').value);
     const price = Number(document.getElementById('stPrice').value);
     const fee = Number(document.getElementById('stFee').value) || 0;
@@ -1168,6 +1194,8 @@
     if (!ticker) return showToast('請輸入或選擇股票代號');
     if (!shares || shares <= 0) return showToast('請輸入有效股數');
     if (!price || price <= 0) return showToast('請輸入有效單價');
+
+    tickerEl.value = ticker;
 
     const isEdit = editingStockRowNum !== null;
     const btn = document.getElementById('btnSubmitStock');
