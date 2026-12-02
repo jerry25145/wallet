@@ -226,14 +226,14 @@
       color: var(--ink); cursor: pointer; padding: 4px 6px; line-height: 1;
     }
     .combo-menu {
-      display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
+      display: none; position: absolute; left: 0; right: 0; top: calc(100% + 6px);
       background: #fff; border: 2px solid var(--ink); border-radius: 12px;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.16); max-height: 200px; overflow-y: auto; z-index: 90;
+      box-shadow: 0 10px 24px rgba(30,36,43,0.18); max-height: 156px; overflow-y: auto; z-index: 120;
     }
     .combo-menu.open { display: block; }
     .combo-item {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 9px 12px; font-size: 13px; font-weight: 800; cursor: pointer;
+      padding: 8px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
       border-bottom: 1px solid #f1f2f6;
     }
     .combo-item:last-child { border-bottom: none; }
@@ -514,7 +514,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyPY2gBFpDyNhkzJ5I81nRYHNpgFlXAPYPwClU_Lr2Zv5IcuWJh7RlqUDh_m1DVejSrMA/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwUf7MAH1NNk-kJqTHLy2Y3qriuHmrHOWBPU_2dRPeqyoCR0ITaxjWcY1bYOuelDJ27LQ/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
@@ -1102,6 +1102,7 @@
   }
 
   function onStockTickerBlur() {
+    setTimeout(() => closeStockDropdown(), 120);
     const tickerEl = document.getElementById('stTicker');
     const nameEl = document.getElementById('stName');
     const clean = extractCleanTicker(tickerEl ? tickerEl.value : '');
