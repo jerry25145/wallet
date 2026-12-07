@@ -20,7 +20,8 @@
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
     html, body {
-      overscroll-behavior-y: contain;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
       touch-action: pan-y;
     }
     body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: 104px; transition: background-color 0.25s ease; font-size: 15px; }
@@ -573,7 +574,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxD7kuD3EMkPFxW2IGYrR1Pyv-U1wtey59gbixU0YKQ92X_GaSW_GkYzTRD4ajrZKxl4g/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbztcgAb8zSCUPS0UKKcmoLqtpNvvcitOi84PEn0KjCx_HUhrpFLl8Km8W_efbB6Ph1f/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
@@ -588,7 +589,24 @@
   let currentHistoryTicker = '';
   let stockLookupTimer = null;
   let stockLookupSeq = 0;
+  let androidTouchStartY = 0;
   const stockNameCache = {};
+
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches && e.touches.length === 1) {
+      androidTouchStartY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchmove', function (e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    const deltaY = e.touches[0].clientY - androidTouchStartY;
+
+    if (scrollTop <= 0 && deltaY > 8 && !e.target.closest('.drawer, .sheet')) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   const ICONS = {
     '飲食': { ico: '🍴', bg: '#ff7675' },
