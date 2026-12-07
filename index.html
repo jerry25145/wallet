@@ -19,6 +19,10 @@
       --sub: #7f8c8d;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+    html, body {
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+    }
     body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: 104px; transition: background-color 0.25s ease; font-size: 15px; }
 
     header {
@@ -118,18 +122,21 @@
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       display: none; z-index: 50; align-items: flex-end; justify-content: center;
+      overscroll-behavior: contain;
     }
     .modal-backdrop.open { display: flex; }
     .sheet {
       background: #fff; width: 100%; max-width: 720px;
       border-top-left-radius: 24px; border-top-right-radius: 24px;
       border-top: 2.5px solid var(--ink); padding: 22px;
-      max-height: 90vh; overflow-y: visible;
+      max-height: 90vh; overflow-y: auto;
+      overscroll-behavior-y: contain;
     }
     .drawer {
       background: #fff; width: 92%; max-width: 460px; height: 100%;
       margin-right: auto; border-right: 2.5px solid var(--ink);
       padding: 22px 20px; overflow-y: auto; font-size: 14px;
+      overscroll-behavior-y: contain;
     }
 
     .etf-split-grid {
@@ -284,6 +291,7 @@
     #lockScreen {
       position: fixed; inset: 0; background: #fff9db; z-index: 999;
       display: flex; align-items: center; justify-content: center; padding: 20px;
+      overscroll-behavior: contain;
     }
     .lock-card {
       background: #fff; border: 2.5px solid var(--ink); border-radius: 22px;
