@@ -19,12 +19,26 @@
       --sub: #7f8c8d;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
-    html, body {
-      overscroll-behavior: none;
-      overscroll-behavior-y: none;
-      touch-action: pan-y;
-    }
-    body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: 104px; transition: background-color 0.25s ease; font-size: 15px; }
+ html {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  padding-bottom: 104px;
+  transition: background-color 0.25s ease;
+  font-size: 15px;
+}
 
     header {
       display: flex; justify-content: space-between; align-items: center;
@@ -574,7 +588,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxkI-enJcEIvaxE_T_wKiO51RJXvUcWGnDPA-nQIBR1WTX50KK0TXtkRkRlNiQ0oRGBPw/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbztcgAb8zSCUPS0UKKcmoLqtpNvvcitOi84PEn0KjCx_HUhrpFLl8Km8W_efbB6Ph1f/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
