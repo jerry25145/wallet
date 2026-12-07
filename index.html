@@ -587,7 +587,7 @@
 </div>
 
 <script>
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx62GzE1_wMkJNWRsBoCE8o2BuCriOw7xvP2sdV0pFz0WaeyPmgZRGK4BYbVY3BmxNNSQ/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbztcgAb8zSCUPS0UKKcmoLqtpNvvcitOi84PEn0KjCx_HUhrpFLl8Km8W_efbB6Ph1f/exec';
 
   let savedPasscode = localStorage.getItem('wallet_passcode') || '';
   let appData = null;
@@ -1247,3 +1247,372 @@
       document.getElementById('stTicker').value = '';
       document.getElementById('stName').value = '';
       document.getElementById('stName').dataset.manualEdit = '';
+      document.getElementById('stShares').value = '';
+      document.getElementById('stPrice').value = '';
+      document.getElementById('stFee').value = '0';
+      document.getElementById('stDate').value = getTodayISO();
+    }
+
+    closeStockDropdown();
+    document.getElementById('stockModal').classList.add('open');
+  }
+
+  function closeStockModal() {
+    editingStockRowNum = null;
+    closeStockDropdown();
+    document.getElementById('stockModal').classList.remove('open');
+  }
+
+  function setStockSide(side) {
+    stockSide = side;
+    document.getElementById('btnStockBuy').style.background = side === '買進' ? '#ffd15c' : '#fff';
+    document.getElementById('btnStockSell').style.background = side === '賣出' ? '#4bb4de' : '#fff';
+  }
+
+  async function submitStockTrade() {
+    const tickerEl = document.getElementById('stTicker');
+    const nameEl = document.getElementById('stName');
+    const ticker = extractCleanTicker(tickerEl.value);
+    let name = nameEl.value.trim();
+    const shares = Number(document.getElementById('stShares').value);
+    const price = Number(document.getElementById('stPrice').value);
+    const fee = Number(document.getElementById('stFee').value) || 0;
+    const date = document.getElementById('stDate').value;
+    const bank = getFixedSettlementBank();
+
+    if (!ticker) return showToast('請輸入或選擇股票代號');
+    if (!shares || shares <= 0) return showToast('請輸入有效股數');
+    if (!price || price <= 0) return showToast('請輸入有效單價');
+
+    tickerEl.value = ticker;
+
+    const isEdit = editingStockRowNum !== null;
+    const btn = document.getElementById('btnSubmitStock');
+    const delBtn = document.getElementById('btnDeleteStockTrade');
+    btn.disabled = true;
+    delBtn.disabled = true;
+    btn.innerText = isEdit ? '儲存修改中...' : '同步交易中...';
+
+    try {
+      if (!name && stockNameCache[ticker]) {
+        name = stockNameCache[ticker];
+      }
+      const action = isEdit ? 'editStockTrade' : 'addStockTrade';
+      const payload = {
+        date,
+        ticker,
+        name,
+        side: stockSide,
+        shares,
+        price,
+        fee,
+        bank,
+        queryMonth: getCurrentQueryMonth()
+      };
+      if (isEdit) {
+        payload.rowNum = editingStockRowNum;
+      }
+
+      appData = await callGasApi(action, { payload });
+      closeStockModal();
+      if (document.getElementById('stockHistoryModal').classList.contains('open')) {
+        await openStockHistoryModal(currentHistoryTicker);
+      }
+      renderMain();
+      renderDrawer();
+      showToast(isEdit ? '✅ 股票交易已修改並重算庫存！' : '✅ 股票交易已同步至試算表！');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    } finally {
+      btn.disabled = false;
+      delBtn.disabled = false;
+      btn.innerText = isEdit ? '儲存修改並同步' : '確認成交並同步';
+    }
+  }
+
+  async function deleteCurrentStockTrade() {
+    if (editingStockRowNum === null) return;
+    const code = extractCleanTicker(document.getElementById('stTicker').value);
+    const name = document.getElementById('stName').value.trim();
+    if (!confirm(`確定要刪除這筆「${stockSide} ${name || code} (${code})」交易紀錄嗎？\n（庫存股數、均價與流水帳交割紀錄都會同步重算）`)) return;
+
+    const btn = document.getElementById('btnSubmitStock');
+    const delBtn = document.getElementById('btnDeleteStockTrade');
+    btn.disabled = true;
+    delBtn.disabled = true;
+    delBtn.innerText = '刪除中...';
+
+    try {
+      appData = await callGasApi('deleteStockTrade', {
+        payload: {
+          rowNum: editingStockRowNum,
+          queryMonth: getCurrentQueryMonth()
+        }
+      });
+      closeStockModal();
+      if (document.getElementById('stockHistoryModal').classList.contains('open')) {
+        await openStockHistoryModal(currentHistoryTicker);
+      }
+      renderMain();
+      renderDrawer();
+      showToast('🗑️ 已刪除股票交易並同步重算');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    } finally {
+      btn.disabled = false;
+      delBtn.disabled = false;
+      btn.innerText = '🗑️ 刪除';
+    }
+  }
+
+  async function openStockHistoryModal(ticker = '') {
+    currentHistoryTicker = extractCleanTicker(ticker);
+    document.getElementById('stockHistoryTitle').innerText = currentHistoryTicker
+      ? `📋 ${currentHistoryTicker} 交易紀錄`
+      : '📋 全部股票交易紀錄';
+    document.getElementById('stockHistoryList').innerHTML = '<div style="text-align:center; padding:20px; color:#666;">載入交易紀錄中...</div>';
+    document.getElementById('stockHistoryModal').classList.add('open');
+
+    try {
+      const trades = await callGasApi('getStockTrades', { ticker: currentHistoryTicker });
+      renderStockHistoryList(Array.isArray(trades) ? trades : []);
+    } catch (err) {
+      document.getElementById('stockHistoryList').innerHTML = `<div style="text-align:center; padding:20px; color:#d93025;">${err.message}</div>`;
+    }
+  }
+
+  function closeStockHistoryModal() {
+    document.getElementById('stockHistoryModal').classList.remove('open');
+  }
+
+  function renderStockHistoryList(trades) {
+    const box = document.getElementById('stockHistoryList');
+    if (!trades.length) {
+      box.innerHTML = '<div style="text-align:center; padding:24px 0; color:#888; font-size:13px;">尚無股票交易明細紀錄</div>';
+      return;
+    }
+
+    box.innerHTML = trades.map(tr => {
+      const encoded = encodeURIComponent(JSON.stringify(tr));
+      const sideColor = tr.side === '買進' ? '#d93025' : '#1e8e3e';
+      return `
+        <div class="trade-log-item">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <div>
+              <b style="color:${sideColor};">[${tr.side}]</b>
+              <b>${tr.name} (${tr.ticker})</b>
+              <span style="color:#666;">· ${tr.date}</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="mini-btn" onclick="editTradeFromHistory('${encoded}')">✏️ 編輯</button>
+              <button class="mini-btn danger" onclick="deleteTradeFromHistory('${encoded}')">🗑️ 刪除</button>
+            </div>
+          </div>
+          <div style="color:#444;">
+            股數：<b>${Number(tr.shares).toLocaleString()}</b> ｜ 單價：<b>$${Number(tr.price).toLocaleString()}</b> ｜ 費稅：<b>$${Number(tr.fee || 0).toLocaleString()}</b>
+          </div>
+          <div style="color:#666; font-size:12px; margin-top:2px;">
+            交割金額：<b>$${Number(tr.settleAmt || 0).toLocaleString()}</b>（${tr.bank || '國泰世華'}）
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function editTradeFromHistory(encodedStr) {
+    const tr = JSON.parse(decodeURIComponent(encodedStr));
+    openStockModal(tr);
+  }
+
+  async function deleteTradeFromHistory(encodedStr) {
+    const tr = JSON.parse(decodeURIComponent(encodedStr));
+    if (!confirm(`確定要刪除 ${tr.date}「${tr.side} ${tr.name} (${tr.ticker}) ${tr.shares}股」這筆交易嗎？`)) return;
+    try {
+      appData = await callGasApi('deleteStockTrade', {
+        payload: {
+          rowNum: tr.rowNum,
+          queryMonth: getCurrentQueryMonth()
+        }
+      });
+      await openStockHistoryModal(currentHistoryTicker);
+      renderMain();
+      renderDrawer();
+      showToast('🗑️ 已刪除該筆股票交易並重算庫存');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  function openDrawer() { document.getElementById('drawerModal').classList.add('open'); }
+  function closeDrawer() { document.getElementById('drawerModal').classList.remove('open'); }
+
+  function renderDrawer() {
+    if (!appData) return;
+    document.getElementById('dNetWorth').innerText = appData.netWorth;
+    document.getElementById('dCash').innerText = appData.cashTotal;
+    document.getElementById('dInvest').innerText = appData.investTotal;
+
+    const rBtn = document.getElementById('reminderToggle');
+    rBtn.innerText = appData.hasReminder ? '已開啟 ✓' : '開啟提醒';
+    rBtn.style.background = appData.hasReminder ? '#10b981' : '#1e242b';
+
+    document.getElementById('drawerCards').innerHTML = (appData.cards || []).map((c, i) => `
+      <div style="margin-bottom:12px; font-size:13px;">
+        <div style="font-weight:800;">${c.name} <span style="color:#666;">(已出帳 ${c.billed})</span></div>
+        <div style="display:flex; gap:8px; align-items:center; margin-top:5px;">
+          <input type="number" id="uCard_${i}" value="${c.unbilled}" style="flex:1; min-width:0; padding:6px 10px; border:1.5px solid #1e242b; border-radius:8px; font-size:13px;">
+          <button class="settle-btn" onclick="settleCard(${i})">結帳轉已出帳</button>
+        </div>
+      </div>
+    `).join('');
+
+    const investments = appData.investments || [];
+    document.getElementById('drawerStocks').innerHTML = investments.length
+      ? investments.map(inv => `
+        <div style="font-size:13px; padding:8px 0; border-bottom:1px solid #eee;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-weight:800;">
+            <span>${inv.name} (${inv.ticker})</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span>$${inv.marketVal}</span>
+              <button class="mini-btn" onclick="openStockHistoryModal('${String(inv.ticker).replace(/'/g, "\\'")}')">紀錄</button>
+            </div>
+          </div>
+          <div style="color:#666; font-size:12px; margin-top:2px;">${inv.shares}股 · 現價 ${inv.price} · ${formatSignedMetric(inv.pnl, { prefix: '損益 ' })}</div>
+        </div>
+      `).join('')
+      : '<div style="font-size:12px; color:#888; padding:12px 0;">目前尚無台股 ETF 庫存</div>';
+
+    const divList = appData.dividends || [];
+    let estSum = 0;
+    divList.forEach(d => {
+      const perShare = Number(d.divPerShare) || 0;
+      const shares = Number(d.shares) || 0;
+      estSum += Math.round(perShare * shares);
+    });
+    document.getElementById('dEstDividendTotal').innerText = '$' + estSum.toLocaleString();
+
+    document.getElementById('drawerDividends').innerHTML = divList.length
+      ? divList.map((d, idx) => {
+        const perShare = Number(d.divPerShare) || 0;
+        const shares = Number(d.shares) || 0;
+        const estAmt = Math.round(perShare * shares);
+        return `
+          <div class="div-row">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-weight:800;">
+              <span>${d.ticker} · ${d.name}</span>
+              <span style="color:#d93025;">+$${estAmt.toLocaleString()}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px; color:#555;">
+              <span>
+                每股 <input type="number" step="0.001" min="0" class="div-edit-input" id="divPerShare_${idx}" data-ticker="${d.ticker}" value="${perShare || ''}" placeholder="0.00"> 元
+              </span>
+              <span class="div-badge">${d.freq || '依公告'}</span>
+            </div>
+            <div style="font-size:11px; color:#666; margin-top:3px;">
+              除息：${d.exDate || '待公告'} ｜ 發放：${d.payDate || '待公告'}
+            </div>
+          </div>
+        `;
+      }).join('')
+      : '<div style="font-size:12px; color:#888; padding:12px 0;">庫存建立後可自動抓取配息</div>';
+
+    document.getElementById('drawerBanks').innerHTML = (appData.banks || []).map(b => `
+      <div style="display:flex; justify-content:space-between; font-size:13px; padding:5px 0;">
+        <span>${b.name}</span><b>$${b.balance}</b>
+      </div>
+    `).join('');
+  }
+
+  async function refreshDividends() {
+    showToast('↻ 正在自動抓取最新配息資訊...');
+    try {
+      appData = await callGasApi('syncEtDividendInfo', { queryMonth: getCurrentQueryMonth() });
+      renderDrawer();
+      showToast('✅ 最新配息資訊已更新！');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  async function saveManualDividends() {
+    const inputs = document.querySelectorAll('.div-edit-input');
+    const items = [];
+    inputs.forEach(inp => {
+      const ticker = inp.dataset.ticker;
+      const val = Number(inp.value);
+      if (ticker) {
+        items.push({ ticker, divPerShare: isNaN(val) ? 0 : val });
+      }
+    });
+    showToast('正在儲存每股配息金額...');
+    try {
+      appData = await callGasApi('saveManualDividend', {
+        payload: {
+          items,
+          queryMonth: getCurrentQueryMonth()
+        }
+      });
+      renderDrawer();
+      showToast('✅ 配息金額已儲存並重算預估領息！');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  async function settleCard(idx) {
+    const card = appData.cards[idx];
+    const unbilledAmt = Number(document.getElementById(`uCard_${idx}`).value) || 0;
+    if (!confirm(`確定將「${card.name}」的未出帳 $${unbilledAmt.toLocaleString()} 轉入本期已出帳，並將未出帳歸零嗎？`)) return;
+
+    showToast('正在結算轉入已出帳...');
+    try {
+      appData = await callGasApi('settleCardBill', { cardRow: 20 + idx });
+      renderDrawer();
+      showToast(`✅ ${card.name} 已結轉並歸零！`);
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  async function saveUnbilled() {
+    showToast('正在更新三卡未出帳...');
+    try {
+      appData = await callGasApi('updateUnbilled', {
+        payload: {
+          card0: document.getElementById('uCard_0').value,
+          card1: document.getElementById('uCard_1').value,
+          card2: document.getElementById('uCard_2').value,
+          queryMonth: getCurrentQueryMonth()
+        }
+      });
+      renderDrawer();
+      showToast('✅ 三卡未出帳與銀行餘額已更新！');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  async function refreshStocks() {
+    showToast('⚡ 正在抓取台股即時報價...');
+    try {
+      appData = await callGasApi('syncLiveStockPrices', { queryMonth: getCurrentQueryMonth() });
+      renderDrawer();
+      showToast('✅ 台股 ETF 最新市價已同步！');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+
+  async function toggleReminder() {
+    const next = !appData.hasReminder;
+    try {
+      appData = await callGasApi('toggleDailyReminder', { enable: String(next) });
+      renderDrawer();
+      showToast(next ? '⏰ 已開啟每日 21:00 記帳提醒信' : '已關閉每日提醒');
+    } catch (err) {
+      showToast('❌ ' + err.message);
+    }
+  }
+</script>
+</body>
+</html>
